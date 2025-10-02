@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dark Seductions — Whispers</title>
+  <meta name="description" content="Dark-romance poetic affirmations directed at you. Refresh or press 'Whisper' for a new line." />
+  <link rel="preload" href="dark-romance-phrases.js" as="script">
+  <style>
+    :root{
+      --bg:#07050a; --panel:#0f0d12; --accent:#b71e3a; --muted:#9a8f96; --glass:rgba(255,255,255,0.03);
+      --glow:0 10px 30px rgba(183,30,58,0.12);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial}
+    body{background:radial-gradient(circle at 10% 10%, rgba(183,30,58,0.06), transparent 10%), linear-gradient(180deg,#060406 0%, #07050a 100%);color:#fff;display:flex;align-items:center;justify-content:center;padding:28px}
+    .wrap{width:min(980px,96vw);}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:18px;padding:28px;border:1px solid var(--glass);box-shadow:var(--glow)}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    h1{margin:0;font-size:1.4rem;color:var(--accent);letter-spacing:1px}
+    p.lead{margin:0;color:var(--muted);font-size:0.95rem}
+
+    .display{margin-top:18px;display:grid;grid-template-columns:1fr 260px;gap:18px}
+    .phrase-wrap{background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);padding:28px;border-radius:14px;min-height:220px;display:flex;align-items:center;justify-content:center}
+    .phrase{font-family: 'Georgia', serif;font-size:1.35rem;line-height:1.4;text-align:center;padding:6px}
+
+    .sidebar{background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+    .btn{background:none;border:1px solid rgba(255,255,255,0.06);padding:10px;border-radius:10px;color:inherit;cursor:pointer;font-weight:600}
+    .btn.primary{background:linear-gradient(180deg,var(--accent),#ff7aa1);border:none;color:#0b0b0b}
+    .btn.ghost{background:transparent;border:1px dashed rgba(255,255,255,0.04)}
+
+    .small{font-size:0.85rem;color:var(--muted)}
+    .meta{display:flex;gap:8px;align-items:center;justify-content:space-between}
+
+    footer{margin-top:18px;display:flex;justify-content:space-between;color:var(--muted);font-size:0.9rem}
+
+    /* subtle animations */
+    .phrase-enter{opacity:0;transform:translateY(8px)}
+    .phrase-enter-active{transition:all 300ms ease;opacity:1;transform:translateY(0)}
+
+    @media (max-width:880px){.display{grid-template-columns:1fr;}.sidebar{order:2}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <div>
+          <h1>Dark Seductions — Whispers</h1>
+          <p class="lead">A rotating bank of poetic, present-tense affirmations written to you. Built with a separate phrases file for easy edits.</p>
+        </div>
+        <div class="meta">
+          <div class="small">Lines: <span id="count">—</span></div>
+          <div class="small">Mode: <select id="mode"><option value="random">Random</option><option value="cycle">Cycle</option></select></div>
+        </div>
+      </header>
+
+      <div class="display">
+        <div class="phrase-wrap">
+          <div id="phrase" class="phrase" aria-live="polite"></div>
+        </div>
+
+        <aside class="sidebar">
+          <button id="whisper" class="btn primary">Whisper</button>
+          <button id="favBtn" class="btn">♡ Favorite</button>
+          <button id="copy" class="btn">Copy</button>
+          <button id="share" class="btn ghost">Share</button>
+          <div style="border-top:1px solid rgba(255,255,255,0.03);padding-top:12px">
+            <label class="small">Auto-rotate every
+              <input id="interval" type="number" min="3" value="8" style="width:60px;margin-left:8px;padding:6px;border-radius:6px">s
+            </label>
+            <div class="small" style="margin-top:8px">Auto-rotate: <button id="startAuto" class="btn">Start</button> <button id="stopAuto" class="btn ghost">Stop</button></div>
+          </div>
+          <div style="margin-top:8px" class="small">Favorites saved locally. Use Reset to clear sequence.</div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="reset" class="btn ghost">Reset</button>
+            <button id="downloadFavs" class="btn">Download</button>
+          </div>
+        </aside>
+      </div>
+
+      <footer>
+        <div class="small">Made for you • Darkly poetic</div>
+        <div class="small">Seed: <span id="seed">—</span></div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="dark-romance-phrases.js"></script>
+  <script>
+    // App logic
+    const PHRASES = window.PHRASES || [];
+    const phraseEl = document.getElementById('phrase');
+    const countEl = document.getElementById('count');
+    const seedEl = document.getElementById('seed');
+    const whisperBtn = document.getElementById('whisper');
+    const copyBtn = document.getElementById('copy');
+    const shareBtn = document.getElementById('share');
+    const favBtn = document.getElementById('favBtn');
+    const startAuto = document.getElementById('startAuto');
+    const stopAuto = document.getElementById('stopAuto');
+    const intervalInput = document.getElementById('interval');
+    const modeSelect = document.getElementById('mode');
+    const resetBtn = document.getElementById('reset');
+    const downloadFavs = document.getElementById('downloadFavs');
+
+    countEl.textContent = PHRASES.length;
+
+    // State
+    const STORAGE = 'dark-seductions-state-v1';
+    let state = { seed: Date.now()%2147483647, order: [], index:0, favs:[] };
+    try{const raw=localStorage.getItem(STORAGE); if(raw) state=JSON.parse(raw);}catch(e){}
+    seedEl.textContent = state.seed;
+
+    // seeded RNG and shuffle
+    function mulberry32(a){return function(){var t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
+    function seededShuffle(arr,seed){const rand=mulberry32(seed);const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+
+    function initOrder(){ state.order = seededShuffle(PHRASES.map((_,i)=>i), state.seed); state.index=0; persist(); }
+    function persist(){ try{localStorage.setItem(STORAGE, JSON.stringify(state));}catch(e){} }
+
+    if(!state.order||state.order.length!==PHRASES.length) initOrder();
+
+    function current(){ const idx = state.order[state.index % state.order.length]; return PHRASES[idx]; }
+
+    function render(){ phraseEl.classList.add('phrase-enter'); setTimeout(()=>phraseEl.classList.remove('phrase-enter'),10); phraseEl.textContent = current(); }
+
+    function next(){ if(modeSelect.value==='cycle'){ state.index=(state.index+1)%state.order.length; if(state.index===0){ state.seed=(state.seed+1)%2147483647; state.order=seededShuffle(PHRASES.map((_,i)=>i),state.seed); } } else { state.index = Math.floor(Math.random()*state.order.length);} persist(); render(); }
+
+    whisperBtn.addEventListener('click', ()=>{ next(); });
+    copyBtn.addEventListener('click', async()=>{ try{ await navigator.clipboard.writeText(phraseEl.textContent); alert('Copied!'); }catch(e){ prompt('Copy this text:', phraseEl.textContent); } });
+    shareBtn.addEventListener('click', async()=>{ const text = phraseEl.textContent; if(navigator.share){ try{ await navigator.share({ text }); }catch(e){} } else { prompt('Share this:', text); } });
+
+    favBtn.addEventListener('click', ()=>{ const text = phraseEl.textContent; if(!state.favs.includes(text)){ state.favs.push(text); favBtn.textContent='♥ Favorited'; } else { state.favs = state.favs.filter(f=>f!==text); favBtn.textContent='♡ Favorite'; } persist(); });
+
+    startAuto.addEventListener('click', ()=>{ startAuto.disabled=true; stopAuto.disabled=false; const s = Number(intervalInput.value)||8; window._auto = setInterval(()=>next(), s*1000); });
+    stopAuto.addEventListener('click', ()=>{ startAuto.disabled=false; stopAuto.disabled=true; clearInterval(window._auto); });
+    stopAuto.disabled = true;
+
+    resetBtn.addEventListener('click', ()=>{ if(confirm('Reset order and favorites?')){ state.seed = Date.now()%2147483647; initOrder(); state.favs=[]; persist(); seedEl.textContent = state.seed; alert('Reset complete'); render(); } });
+
+    downloadFavs.addEventListener('click', ()=>{ if(!state.favs.length){ alert('No favorites yet.'); return;} const blob = new Blob([state.favs.join('\n\n')], {type:'text/plain'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download='favorites.txt'; a.click(); URL.revokeObjectURL(url); });
+
+    // initial render
+    render();
+
+    // expose for debugging
+    window.DARK = { state, next, render };
+  </script>
+</body>
+</html>
